@@ -1,0 +1,114 @@
+---
+title: Update or adopt an app
+description: Update an existing app without replacing its resources, import an app from the dashboard, and resume an interrupted apply.
+---
+
+Change an app's settings while keeping its existing resource IDs and keys. For example, rename the Assistant app created in the [CLI quickstart](/cli/quickstart), preview that change, and apply it to the same app.
+
+Run these commands from the directory containing the applied `zorveus.json`. Keep the IDs that apply wrote into the file and its `.zorveus/` tracking directory. To manage an app that has no local manifest, [import it first](#adopt-an-existing-app).
+
+## Make an update and check drift
+
+1. Open `zorveus.json` and change only `app.name` to `Assistant renamed`. Keep `organizationId` and all resource IDs.
+2. Check the difference between the local configuration and Zorveus:
+
+   ```sh
+   zorveus status --json
+   ```
+
+   Expect `result.in_sync: false` and a name difference. A successful status read exits `0` even when drift exists.
+
+3. Save a plan for the rename:
+
+   ```sh
+   zorveus plan --out rename.plan.json
+   ```
+
+   Review the update to the app's name. It should not propose creating a replacement app.
+
+4. Apply the reviewed plan, then check again:
+
+   ```sh
+   zorveus apply --plan rename.plan.json --yes
+   zorveus status --json
+   ```
+
+   Expect `result.in_sync: true` with the same app ID. Running `zorveus plan` again should report `No changes.`
+
+If you edit the manifest or a planned remote value changes before apply starts, generate and review a fresh plan.
+
+## Adopt an existing app
+
+Use import when an app already exists in the dashboard but has no local manifest. Do not create a new app to manage the existing one.
+
+1. Sign in from your intended project directory and check the organization:
+
+   ```sh
+   zorveus login
+   zorveus whoami
+   zorveus apps list
+   ```
+
+2. Copy the intended app's ID from the app list. Replace `YOUR_APP_ID` below with that value:
+
+   ```sh
+   zorveus import --app-id YOUR_APP_ID --config imported.json
+   ```
+
+   Both the destination file and its local tracking must be new. Import writes the app's `organizationId`, settings, active programmatic inference keys, and routing keys without changing remote resources.
+
+3. Inspect the resulting configuration:
+
+   ```sh
+   zorveus status --config imported.json
+   zorveus plan --config imported.json
+   ```
+
+   Review the plan before making further changes. Keep passing `--config imported.json` when you use this file.
+
+Import excludes user OAuth connections, service keys, provider credentials, and secret values. It does not make an existing key retrievable on a new computer. Use your original secret store or the supported credential recovery workflow.
+
+## Remove a managed key or setting
+
+Review [manifest update rules](/cli/manifest#root-fields-and-resource-identity) before removing entries:
+
+- Omitting a resource section preserves its previously managed resources.
+- Removing a key or router from an explicit `keys` or `routingKeys` object can propose revocation.
+- Removing service-key or provider-credential entries does not revoke those shared organization resources.
+
+Generate a plan and review the exact removals. Planned revocations, cap removals, and redirect removals require `--allow-delete` when you apply:
+
+```sh
+zorveus plan --out removal.plan.json
+zorveus apply --plan removal.plan.json --yes --allow-delete
+```
+
+To remove the whole deployment, use [Destroy a deployment](/cli/state-and-destroy#destroy-a-deployment). That command also removes listed shared credentials, which may affect other apps in the organization.
+
+## Resume an interrupted apply
+
+Keep the original saved plan and `.zorveus/` directory. Retry the same plan to use its recorded progress:
+
+```sh
+zorveus apply --plan zorveus.plan.json --yes
+```
+
+Replace the plan path if the interrupted operation used a different filename. For wizard setup, rerun `zorveus setup` to review and resume its saved plan.
+
+If the CLI reports an uncertain mutation outcome, keep its recovery files and follow the reported recovery instructions before issuing another mutation. A new creation plan is not a substitute for resuming the original operation.
+
+With initialized S3-compatible durable state, another machine can resume without the original local plan file:
+
+```sh
+zorveus apply --resume --config zorveus.json --yes
+```
+
+Use the appropriate `--config` for your deployment. Destructive plans still need `--allow-delete`. See [Share provisioning state](/cli/state-and-destroy) for locks, backups, and initialization.
+
+## Recover conflicting local tracking
+
+Creating a fresh `zorveus.json` does not remove tracking from an earlier app in `.zorveus/`. If the manifest and tracking disagree, run `zorveus setup` interactively.
+
+Choose the intended saved setup to restore its configuration and IDs. Choose **Start a new app** only when you intend to create another app; existing remote apps stay active. The CLI backs up conflicting local files before replacing tracking. Non-interactive setup stops on a conflict rather than choosing for you.
+
+For separate development and production apps, continue with [Development and production](/cli/environments).

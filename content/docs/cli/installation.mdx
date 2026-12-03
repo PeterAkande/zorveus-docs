@@ -3,11 +3,13 @@ title: Install and update the CLI
 description: Install a prebuilt Zorveus CLI binary on macOS, Linux, or Windows, update it with zorveus update, and configure shell completion.
 ---
 
-You do not need Go or a source checkout to run `zorveus`. Prebuilt binaries are published through [Zorveus CLI releases](https://github.com/zorveus/zorveus-cli/releases).
+Install the `zorveus` command in your terminal, then use it to create an app and make a model request. You do not need Go or a source checkout. Prebuilt binaries are published through [Zorveus CLI releases](https://github.com/zorveus/zorveus-cli/releases).
 
 ---
 
 ## macOS and Linux
+
+You need `curl`, CA certificates, and either `sha256sum` or `shasum`. Run:
 
 ```sh
 curl -fsSL https://zorveus.com/install.sh | sh
@@ -15,9 +17,7 @@ curl -fsSL https://zorveus.com/install.sh | sh
 
 The installer detects macOS or Linux and x86-64 or ARM64, verifies the SHA-256 checksum, and installs `zorveus` to `~/.local/bin` without `sudo`. Linux binaries are built without cgo, so they do not depend on glibc or musl.
 
-You need `curl`, CA certificates, and either `sha256sum` or `shasum`.
-
-The installer also sets up tab completion automatically for zsh, bash, or fish based on `$SHELL`. Open a new terminal after installing so completion loads. To choose a shell explicitly or skip completion:
+The installer also sets up tab completion automatically for zsh, bash, or fish based on `$SHELL`. Open a new terminal, then run `zorveus --version` and `zorveus --help`. Expect a release version and the command list. To choose a shell explicitly or skip completion:
 
 ```sh
 curl -fsSL https://zorveus.com/install.sh | sh -s -- --shell zsh
@@ -58,8 +58,11 @@ The installer supports Windows PowerShell 5.1 and PowerShell 7. It detects x86-6
 Open a new terminal, then check the installation:
 
 ```powershell
+zorveus --version
 zorveus --help
 ```
+
+Expect a release version and the command list.
 
 If `zorveus` is not found, restart your terminal application so it picks up the updated PATH. If the installer reports that PATH setup failed, add `%LOCALAPPDATA%\Zorveus\bin` to your user `Path` in Windows Environment Variables.
 
@@ -115,4 +118,4 @@ source <(zorveus completion zsh)
 
 For bash, fish, or PowerShell completion scripts, run `zorveus completion --help`.
 
-Next, [sign in and select an organization](/cli/authentication) or [create your first app](/cli/quickstart).
+Next, [create an app and make a request](/cli/quickstart). If your product needs per-customer AI limits, follow [Set up customer allowances](/cli/setup).

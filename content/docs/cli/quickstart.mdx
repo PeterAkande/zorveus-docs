@@ -1,174 +1,189 @@
 ---
-title: Create and update your first app
-description: Run the interactive zorveus setup wizard or provision an app from zorveus.json, apply changes, and retrieve saved secrets.
+title: Create an app and make a request
+description: Create a Zorveus app and backend key with the CLI, retrieve the key, and send your first model request.
 ---
 
-[Install the CLI](/cli/installation), then run these commands from your project directory.
+Create an app and a backend API key, then use that key to generate a welcome message through Zorveus. Your organization pays for the request. You can add customer allowances later.
 
----
+If you want to give each customer a monthly AI allowance now, follow [Set up customer allowances](/cli/setup) instead.
 
-## Option 1: Interactive wizard (`zorveus setup`)
+## Before you start
 
-For a guided setup that configures your app, allowed models, customer allowance plans, optional routing key, and a read-only customer service key in one pass, run:
+You need the [Zorveus CLI](/cli/installation), a Zorveus organization, and an available OS credential store. To make the model request, your organization also needs [wallet funds](/wallet-and-billing/wallets) and access to a text model.
+
+Start in a new directory so this exercise has its own configuration:
 
 ```sh
-zorveus setup
+mkdir zorveus-first-app
+cd zorveus-first-app
 ```
 
-For a local Zorveus backend, run `zorveus setup --local`.
+Keep the same terminal and directory for the remaining commands.
 
-The wizard handles sign-in if needed, asks for your app name, allowed models (`*` by default), credit units per USD (`100` by default), one or more monthly plans (such as `plus` at `$10/month`), and whether to add a routing key. It then writes `zorveus.json` (including `organizationId`), previews the plan, and creates the resources after you confirm.
-
-Run `zorveus setup` again anytime to review or edit an existing `zorveus.json` while keeping your resource IDs intact.
-
----
-
-## Option 2: Manual manifest workflow
-
-If you prefer editing JSON directly, follow the four-step `init` → `validate` → `plan` → `apply` workflow.
-
-### 1. Sign in
+## 1. Sign in to your organization
 
 ```sh
 zorveus login
+```
+
+In the browser, select the organization that will own the app and pay for requests. Approve CLI access. Back in the terminal, answer `y` to **Use this organization for this directory?**.
+
+Check the account and organization:
+
+```sh
 zorveus whoami
 ```
 
-Choose the organization that owns the app. Confirm `whoami` shows the right organization. (Use `zorveus login --local` for a local backend.)
+If the organization is wrong, run `zorveus login` again and choose the intended one. The choice applies to this directory. See [Sign in and select an organization](/cli/authentication) for other projects or API environments.
 
-### 2. Create and validate a manifest
+## 2. Describe the app and key
+
+Create a local configuration file:
 
 ```sh
 zorveus init --name "Assistant"
 ```
 
-`init` creates `zorveus.json` with `allowedModels: ["*"]` and refuses to overwrite an existing file. Pass `--starter saas` to generate a SaaS plan starter, or copy one of the [example manifests](/cli/examples).
-
-Edit `zorveus.json` to add an API key with a monthly `$100` cap and a routing key:
+Open `zorveus.json` in your editor and replace its contents with this configuration:
 
 ```json
 {
-  "version": 1,
-  "app": {
-    "name": "Assistant",
-    "allowedModels": ["*"]
-  },
-  "keys": {
-    "backend": {
-      "name": "Backend",
-      "cap": {
-        "amount": "100",
-        "currency": "USD",
-        "period": "monthly"
-      }
-    }
-  },
-  "routingKeys": {
-    "primary": {
-      "name": "Assistant router",
-      "members": ["backend"],
-      "defaultSelector": "backend"
-    }
-  }
+	"version": 1,
+	"app": {
+		"name": "Assistant",
+		"allowedModels": ["*"]
+	},
+	"keys": {
+		"backend": {
+			"name": "Backend",
+			"creditMode": "disabled",
+			"cap": {
+				"amount": "10",
+				"currency": "USD",
+				"period": "monthly"
+			}
+		}
+	}
 }
 ```
 
-Validate the JSON offline:
+This file is a manifest, the configuration you want Zorveus to use. It defines an app and a backend key with a $10 monthly spending cap. `creditMode: "disabled"` turns off customer credit enforcement for this example. The key's spending cap still applies. Applying this configuration does not buy credits or fund your wallet.
+
+Check the file:
 
 ```sh
 zorveus validate
 ```
 
-### 3. Review and apply changes
+Expect `Valid manifest`. These commands only create and check a local file. They have not created remote resources yet.
+
+## 3. Review and apply changes
 
 <span id="review-and-apply-changes" />
 
+Preview what the CLI will create:
+
 ```sh
-zorveus plan --config zorveus.json
+zorveus plan
 ```
 
-`plan` saves `zorveus.plan.json` without changing remote resources, showing `+` for additions, `~` for updates (`old -> new`), and `-` for removals. Pass `--no-color` or set `NO_COLOR=1` to disable ANSI colors.
-
-Apply the saved plan and confirm everything is in sync:
+For this new configuration, expect additions for the Assistant app, Backend inference key, and monthly cap. The CLI saves `zorveus.plan.json`. Review the organization and proposed resources before applying:
 
 ```sh
 zorveus apply --plan zorveus.plan.json --yes
-zorveus status --config zorveus.json
+zorveus status
 ```
 
-`apply` creates or updates the resources, writes `organizationId` and the created resource IDs back into `zorveus.json`, and saves generated secrets into your OS credential store. Secrets never appear in manifests, saved plans, or apply output.
+`status` should report that the configuration is in sync. Apply writes `organizationId`, `app.id`, and the key's `id` into `zorveus.json`. It saves the generated secret in your OS credential store. Keep those IDs when you edit the app later.
 
----
+## 4. Get the backend key
 
-## Retrieve saved secrets
+<span id="retrieve-saved-secrets" />
 
-Use `zorveus retrieve` to print a saved secret from your OS credential store by its manifest reference or backend ID:
+Run this command to print the secret for the key you created:
 
 ```sh
 zorveus retrieve keys.backend
-zorveus retrieve routingKeys.primary
-zorveus retrieve serviceKeys.customers
-zorveus retrieve app
 ```
 
-| Reference | Secret returned |
-| :--- | :--- |
-| `app` | OAuth client secret (confidential apps only). |
-| `keys.<name>` | API key (`zrv_...`). |
-| `routingKeys.<name>` | Routing key (`zrv_route_...`). |
-| `serviceKeys.<name>` | Service key (`zrv_svc_...`). |
+The output is the API key, not the resource ID in `zorveus.json`. Keep it in your server configuration or secret manager. For this terminal exercise, save it in an environment variable without printing it:
 
-Pass `--config zorveus.dev.json` for non-default manifests, or pipe directly to your clipboard on macOS (`zorveus retrieve keys.backend | pbcopy`). Use `--json` in scripts to receive `{ item, id, secret }` in the standard envelope. `retrieve` never rotates a key and is not exposed through MCP.
-
----
-
-## Make an update and check drift
-
-Edit `app.name` in `zorveus.json` (keeping all resource IDs intact), then check drift, plan, and apply:
+<CodeGroup titles={["Bash or zsh", "PowerShell"]}>
 
 ```sh
-zorveus status --config zorveus.json --json
-zorveus plan --config zorveus.json --out rename.plan.json
-zorveus apply --plan rename.plan.json --yes
-zorveus status --config zorveus.json --json
+export ZORVEUS_API_KEY="$(zorveus retrieve keys.backend)"
 ```
 
-Before apply, `status` reports `result.in_sync: false` with the name diff. After apply, `result.in_sync` returns `true` with the same resource IDs.
+```powershell
+$env:ZORVEUS_API_KEY = zorveus retrieve keys.backend
+if ($LASTEXITCODE -ne 0) { throw "Could not retrieve the backend key." }
+```
 
-### Removing resources
+</CodeGroup>
 
-- Omitting an optional field or whole section preserves existing values.
-- Removing a managed key or router from an explicit `keys` or `routingKeys` object proposes revoking it.
-- Plans with revocations, cap removals, or redirect removals require `--allow-delete`:
+Keep this key on your server. Your application's model calls use this key; they do not use your CLI login or read the CLI credential store. For missing secrets or other key types, see [Retrieve saved keys](/cli/retrieve).
+
+## 5. Choose a text model
+
+List the models this key can use:
+
+<CodeGroup titles={["Bash or zsh", "PowerShell"]}>
 
 ```sh
-zorveus apply --plan removal.plan.json --yes --allow-delete
+curl --fail-with-body https://api.zorveus.com/v1/models \
+	-H "Authorization: Bearer $ZORVEUS_API_KEY"
 ```
 
-Removing `serviceKeys` or `providerCredentials` entries from a manifest leaves those shared organization resources active. To tear down an entire app and all listed credentials at once, use [`zorveus destroy`](/cli/state-and-destroy#destroy-a-deployment).
+```powershell
+Invoke-RestMethod -Uri https://api.zorveus.com/v1/models -Headers @{
+	Authorization = "Bearer $env:ZORVEUS_API_KEY"
+} | ConvertTo-Json -Depth 10
+```
 
-### Resume an interrupted apply
+</CodeGroup>
 
-Keep the saved plan and `.zorveus/` directory beside your manifest, then run the same apply command again:
+The response contains a `data` array with model `id` values. Choose a chat model from that list. Use [model discovery](/inference/model-discovery) to check its capabilities if needed. A successful model listing confirms access, but does not confirm that your wallet can fund generation.
+
+## 6. Send a request
+
+Create `request.json` in this directory. Replace `YOUR_TEXT_MODEL_ID` with the exact ID of the chat model you selected:
+
+```json
+{
+	"model": "YOUR_TEXT_MODEL_ID",
+	"messages": [
+		{"role": "user", "content": "Write a one-sentence welcome message."}
+	],
+	"max_tokens": 100
+}
+```
+
+Send the file to the gateway. This request uses real wallet funds:
+
+<CodeGroup titles={["Bash or zsh", "PowerShell"]}>
 
 ```sh
-zorveus apply --plan zorveus.plan.json --yes
+curl --fail-with-body https://api.zorveus.com/v1/chat/completions \
+	-H "Authorization: Bearer $ZORVEUS_API_KEY" \
+	-H "Content-Type: application/json" \
+	--data-binary @request.json
 ```
 
-With S3-compatible durable state, another machine can resume without the local plan file using `zorveus apply --resume --config zorveus.json --yes`.
-
----
-
-## Adopt an existing app
-
-If your app already exists in the dashboard, import it into a new manifest instead of creating a duplicate:
-
-```sh
-zorveus import --app-id app_example --config imported.json
-zorveus status --config imported.json
-zorveus plan --config imported.json
+```powershell
+Invoke-RestMethod -Method Post -Uri https://api.zorveus.com/v1/chat/completions -Headers @{
+	Authorization = "Bearer $env:ZORVEUS_API_KEY"
+} -ContentType "application/json" -Body (Get-Content -Raw request.json) | ConvertTo-Json -Depth 10
 ```
 
-`import` records `organizationId`, app settings, active programmatic API keys, and routing keys while leaving secrets, end-user OAuth connections, service keys, and BYOK credentials out. Both the destination manifest and its local state must be new.
+</CodeGroup>
 
-Next, browse [example manifests](/cli/examples), [promote settings across environments](/cli/environments), configure [durable state and destroy](/cli/state-and-destroy), or [connect a coding agent with MCP](/cli/mcp).
+Expect a chat completion with the generated text in `choices[0].message.content`, for example, `Welcome! We're glad you're here.` The wording and usage vary by model. Check [your organization's usage](/wallet-and-billing/usage) for the recorded request.
+
+If you receive `zorveus_reservation_insufficient_balance`, fund your organization's wallet and confirm the available balance. For model-access or credential errors, see [Error handling](/platform/errors). If a request times out, check usage before retrying.
+
+## Continue with your app
+
+- [Use the SDK in your backend](/getting-started/startup-quickstart): Make requests with Python, TypeScript, or the native OpenAI SDK.
+- [Set up customer allowances](/cli/setup): Give customers separate monthly limits through the wizard.
+- [Update or adopt an app](/cli/manage-app): Change this configuration or bring an existing app under CLI management.
+- [Connect a coding agent with MCP](/cli/mcp): Review and apply changes from your coding agent.

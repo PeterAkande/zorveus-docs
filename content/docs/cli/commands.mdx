@@ -15,7 +15,9 @@ Pass `--json` for machine-readable output and `--non-interactive` in scripts so 
 zorveus status --config zorveus.json --json --non-interactive
 ```
 
-JSON responses always include `version`, `ok`, `command`, and either `result` or `error`. Diagnostics go to stderr (use `--log-level debug` for extra detail; secrets are always redacted). `status` exits `0` after a successful read even when drift exists, so check `result.in_sync` in scripts.
+JSON responses always include `version`, `ok`, `command`, and either `result` or `error`. Diagnostics go to stderr with secrets redacted. Use `--log-level debug` for extra diagnostic detail. The explicit `retrieve --json` command includes the selected secret in its result.
+
+`status` exits `0` after a successful read even when drift exists, so check `result.in_sync` in scripts.
 
 | Exit code | Meaning |
 | :--- | :--- |
@@ -114,11 +116,13 @@ Revocation applies across the entire organization. Runtime scopes on a service k
 | Symptom | Fix |
 | :--- | :--- |
 | `zorveus` not found | Add `~/.local/bin` (macOS/Linux) or `%LOCALAPPDATA%\Zorveus\bin` (Windows) to `PATH`. See [Install and update](/cli/installation). |
+| `organization_required` | Select a login in the current project directory with `zorveus login`, or pass `--org` and, when needed, `--api-url`. MCP uses the directory passed to `mcp serve --directory`. |
 | `login_required` | Run `zorveus login` (add `--local` for a local backend, or `--org` to sign in to a specific organization). |
 | `authorization_required` | Sign in again and approve the missing scopes, and verify your [organization role](/account-and-organizations/organizations#member-roles). |
 | Credential store unavailable | Unlock Keychain (macOS), Secret Service (Linux), or Credential Manager (Windows) and retry. |
+| `state_target_mismatch` | The configuration conflicts with saved tracking. Run `zorveus setup` interactively to restore the intended saved app or explicitly start another app. See [Recover conflicting local tracking](/cli/manage-app#recover-conflicting-local-tracking). |
 | `stale_plan` or manifest changed | Run `zorveus plan` again to generate a fresh plan before applying. |
-| `apply_pending` or `apply_incomplete` | Keep the saved plan and `.zorveus/` (or durable state), inspect the journal, and resume with `zorveus apply`. |
+| `apply_pending` or `apply_incomplete` | Keep the saved plan and tracking. Follow [Resume an interrupted apply](/cli/manage-app#resume-an-interrupted-apply). |
 | Durable state locked | Confirm no other deployment is running, run `zorveus state inspect`, then `zorveus state unlock --lock-id <id> --yes`. |
 | BYOK input shows `unverified` | Export the environment variable named in `secretFromEnv` in the shell running `status`. |
 | `mcp serve` prints nothing | It is waiting for stdio MCP messages; configure your MCP client to launch it instead of running it interactively. |

@@ -48,7 +48,7 @@ zorveus plan
 
 Apply writes the created resource IDs into your copy of the manifest. Keep those IDs when making updates. The last plan should report no changes. Applying another fresh copy without IDs requests new resources.
 
-Generated secrets are saved in your OS credential store; apply reports their account names. See [review and apply changes](/cli/quickstart#review-and-apply-changes) for retrieval and recovery details.
+Generated secrets are saved in your OS credential store; apply reports their account names. See [Retrieve saved keys](/cli/retrieve) for the matching retrieval command and [Resume an interrupted apply](/cli/manage-app#resume-an-interrupted-apply) for recovery.
 
 If you are working from the CLI repository, copy an example into your project before applying it. Apply updates the manifest, so applying directly inside `examples/` would change the checked-in starter file.
 
@@ -402,4 +402,4 @@ Use [durable-state.json](https://docs.zorveus.com/cli/examples/durable-state.jso
 
 Replace the bucket, key, and region with your own private bucket, then initialize the state object once with `zorveus state init --config zorveus.prod.json` before running `plan` and `apply`. See [Durable state and destroy](/cli/state-and-destroy).
 
-See the [manifest reference](/cli/manifest) for all fields, update rules, and validation limits, the [first-app walkthrough](/cli/quickstart) for importing existing apps, and the [command reference](/cli/commands) for flags and structured output.
+See the [manifest reference](/cli/manifest) for all fields, update rules, and validation limits, [Update or adopt an app](/cli/manage-app) for importing existing apps, and the [command reference](/cli/commands) for flags and structured output.

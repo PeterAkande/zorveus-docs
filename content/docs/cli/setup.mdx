@@ -1,0 +1,122 @@
+---
+title: Set up customer allowances
+description: Use the setup wizard to give each customer a monthly AI allowance, retrieve the plan key, and test a customer request.
+---
+
+Give each customer a $10 monthly AI allowance using the CLI's setup wizard. In this walkthrough, you create one Plus plan and send a request for a test customer, `customer_42`. Each customer gets a separate allowance, even when they use the same plan key.
+
+Your product pays for the model requests. The allowance limits customer usage; it is separate from your subscription price and your organization's wallet funds. For model calls without customer allowances, use [Create an app and make a request](/cli/quickstart).
+
+## Before you start
+
+You need the [Zorveus CLI](/cli/installation), an account with permission to create apps and service keys in your organization, and an available OS credential store. Your organization needs [wallet funds](/wallet-and-billing/wallets) and access to a chat model for the test request.
+
+Start in a new directory:
+
+```sh
+mkdir zorveus-customer-app
+cd zorveus-customer-app
+```
+
+Keep this terminal in that directory for the walkthrough. If you already have an app, use [the existing-app instructions below](#use-an-existing-configuration) to keep its IDs.
+
+## 1. Start the wizard
+
+```sh
+zorveus setup
+```
+
+If you need to sign in, press Enter when prompted to open the browser. Choose the organization that will pay for usage. Back in the terminal, answer `y` to **Use this organization for this directory?**.
+
+If the CLI offers saved logins, choose the intended organization's number or choose **Connect a new organization**. Check the displayed **API** and **Organization** before entering app settings.
+
+## 2. Configure the app and Plus plan
+
+Enter these values at the prompts:
+
+1. **App name**: Enter `Writing app`.
+2. **Models**: Press Enter to keep `*`, allowing all models available under your organization's access.
+3. **Credits per USD**: Press Enter to keep `100`. <InfoTooltip label="Credits per USD">This is a display conversion. At 100 credits per USD, a $10 allowance displays as 1,000 credits. It does not change the organization's model costs.</InfoTooltip>
+4. **Plan name**: Press Enter to keep `Plus`.
+5. **Allowance, USD**: Press Enter to keep `10`. This gives each customer a $10 monthly AI allowance.
+6. **Add another plan?**: Answer `n` for this walkthrough.
+7. **Create a routing key?**: Answer `n`. You use the Plus inference key directly.
+8. **Save and review plan?**: Answer `y`.
+
+You should see the Plus plan summarized as $10 per month and 1,000 credits. The wizard generates the manifest reference `keys.plus` from the plan name.
+
+The **Models** prompt accepts model IDs or `*`; it does not discover available models. You check the available chat models before the test request.
+
+## 3. Review and create the resources
+
+The wizard saves `zorveus.json` and prepares a plan. For this configuration, check that the review includes:
+
+- One Writing app with 100 display credits per USD.
+- One Plus inference key with a $10 monthly allowance, `creditMode: "enforce"`, and `overrunPolicy: "limit_output"`.
+- A customer service key under `serviceKeys.customers` with `product_users:read` permission.
+
+`enforce` checks the customer's remaining allowance before accepting requests. `limit_output` can lower the permitted output to fit that allowance. The service key lets your server read customer information; it does not authorize model calls or grant credits.
+
+Answer `y` to **Create these resources in your Zorveus account?** after reviewing the plan. Wait for **Setup complete**, then verify:
+
+```sh
+zorveus status
+```
+
+Expect the configuration to be in sync. `zorveus.json` now contains the organization and resource IDs. The generated secrets are in your OS credential store.
+
+If you decline creation, the manifest and plan stay saved. No resource changes are applied. Use the exact apply command printed by setup when you are ready.
+
+## 4. Get the credentials for your backend
+
+Retrieve the Plus inference key:
+
+```sh
+zorveus retrieve keys.plus
+```
+
+Save that secret as `ZORVEUS_API_KEY` in your server environment. Retrieve the customer service key separately:
+
+```sh
+zorveus retrieve serviceKeys.customers
+```
+
+Save that secret as `ZORVEUS_SERVICE_KEY`. Copy `app.id` from `zorveus.json` into `ZORVEUS_APP_ID`. Keep all three values on your server. For terminal environment commands and other key types, see [Retrieve saved keys](/cli/retrieve).
+
+The read-only service key is enough for the allowance lookup below, including creating a missing customer through that lookup. Adding purchased credits later requires `product_users:write` as well.
+
+## 5. Check a test customer's allowance
+
+Follow [Show their starting balance](/getting-started/product-user-quickstart#2-show-their-starting-balance) using the credentials from step 4 and the test ID `customer_42`. Choose the Python, TypeScript, or cURL example for your backend.
+
+Keep `upsertIfMissing: true` in the example. It creates the customer's record if needed. Passing the Plus inference key tells Zorveus which plan to use for the allowance read.
+
+For a new customer, expect `allowance.available_allowance` to be `"10"` USD or an equivalent decimal representation. `remaining_credit_units` represents the same allowance as 1,000 display credits. If you have used this customer ID in this app before, you may see an existing balance.
+
+## 6. Make a request for that customer
+
+Use [Send AI requests for that customer](/getting-started/product-user-quickstart#3-send-ai-requests-for-that-customer) with the same Plus key and `customer_42`. Set `ZORVEUS_MODEL` to a chat model ID available to your key through [model discovery](/inference/model-discovery). If you choose cURL, replace the example's model ID with that selected ID.
+
+Expect generated text in `choices[0].message.content`. Read the customer's allowance again to see what remains. If the charge is small, use the full decimal value rather than a rounded display to inspect the change.
+
+For your production app, get the customer ID and plan from your backend's signed-in session and trusted subscription data. The literal `customer_42` is only for this test.
+
+If the allowance cannot cover the request, expect `zorveus_product_user_allowance_insufficient`. An organization funding error requires a [wallet top-up](/wallet-and-billing/wallets), even if the customer still has allowance. See [Error handling](/platform/errors) for other failures.
+
+## Use an existing configuration
+
+Run `zorveus setup` from the directory containing your manifest. It displays the current app, IDs, and plan settings.
+
+- To review and apply the file as written, answer `y` to **Use this configuration?**.
+- To edit through prompts, answer `n`, then `y` to **Rewrite this configuration?**. Existing values become defaults and matched IDs stay intact.
+
+The wizard backs up the old manifest when you approve saving a rewrite. You then review and approve the remote changes separately. If there are no changes, setup completes without another apply question.
+
+If setup reports conflicting local tracking, choose the intended saved app to restore its configuration, or explicitly choose **Start a new app**. Starting a new app keeps the previous backend app active. To adopt an app without a local manifest, follow [Import an existing app](/cli/manage-app#adopt-an-existing-app).
+
+## Add the next capability
+
+- [Manage customer AI usage](/getting-started/integrate-your-product): Connect allowances to your product's plans and customer UI.
+- [Grant credits after a payment](/startups/credit-grants): Add credits after a verified payment from your payment provider.
+- [Run the Write Room lab](/code-labs/write-room-saas): Try account switching, usage history, and demo credit purchases in a complete app.
+- [Update or adopt an app](/cli/manage-app): Make later changes and recover an interrupted apply.

@@ -1,0 +1,87 @@
+---
+title: Retrieve saved keys
+description: Retrieve one generated API key, routing key, service key, or client secret and save it in your server environment.
+---
+
+Use `zorveus retrieve` to get a secret saved when the CLI created a resource. For example, `zorveus retrieve keys.plus` returns the inference key for the Plus plan in your manifest.
+
+Run retrieval from the project directory, using the CLI user and computer that applied the configuration. You need the manifest with its applied IDs, a valid login for its organization, and access to the OS credential store. Retrieval checks resource access and metadata before reading the saved value.
+
+## Choose the key from your manifest
+
+Open `zorveus.json` and find the entry you need. Its object name selects the secret:
+
+| Entry | Command | Secret returned |
+| :--- | :--- | :--- |
+| `keys.backend` | `zorveus retrieve keys.backend` | Backend inference key |
+| `keys.plus` | `zorveus retrieve keys.plus` | Plus plan inference key |
+| `routingKeys.primary` | `zorveus retrieve routingKeys.primary` | Routing key, if you created one |
+| `serviceKeys.customers` | `zorveus retrieve serviceKeys.customers` | Customer service key |
+| `app` | `zorveus retrieve app` | OAuth client secret for a confidential app |
+
+Run only the command for an entry that exists in your file. The reference is the JSON object name, not its editable `name` field. A public OAuth app has no client secret.
+
+Retrieval prints the selected secret. It does not create resources or rotate keys. Keep this output private and on your server. The `id` stored in the manifest identifies a resource; it is not a usable API key.
+
+For another manifest, pass its path:
+
+```sh
+zorveus retrieve keys.plus --config zorveus.dev.json
+```
+
+You can also pass a resource ID from that manifest instead of the object name. IDs outside the selected manifest are rejected.
+
+## Save the value in your server environment
+
+For the backend key created in the first-app quickstart, use [Get the backend key](/cli/quickstart#4-get-the-backend-key).
+
+The commands below use the [allowance wizard](/cli/setup), which creates `keys.plus` and `serviceKeys.customers`. Replace `YOUR_APP_ID` with `app.id` from that applied manifest before running them.
+
+<CodeGroup titles={["Bash or zsh", "PowerShell"]}>
+
+```sh
+export ZORVEUS_API_KEY="$(zorveus retrieve keys.plus)"
+export ZORVEUS_SERVICE_KEY="$(zorveus retrieve serviceKeys.customers)"
+export ZORVEUS_APP_ID="YOUR_APP_ID"
+```
+
+```powershell
+$env:ZORVEUS_API_KEY = zorveus retrieve keys.plus
+if ($LASTEXITCODE -ne 0) { throw "Could not retrieve the Plus key." }
+$env:ZORVEUS_SERVICE_KEY = zorveus retrieve serviceKeys.customers
+if ($LASTEXITCODE -ne 0) { throw "Could not retrieve the customer service key." }
+$env:ZORVEUS_APP_ID = "YOUR_APP_ID"
+```
+
+</CodeGroup>
+
+The values last for this terminal session and are available to child processes you start from it. Your deployed server needs its own environment or secret-manager configuration.
+
+On macOS, to copy one key directly to your clipboard:
+
+```sh
+zorveus retrieve keys.plus | pbcopy
+```
+
+Moving a manifest or sharing durable state does not transfer saved secrets to another machine. Your application uses the configured key directly; it does not depend on the CLI credential store at runtime.
+
+## Retrieve a structured result
+
+For scripts, use:
+
+```sh
+zorveus retrieve keys.plus --json --non-interactive
+```
+
+The standard result envelope includes `result.item`, `result.id`, and `result.secret`. This command deliberately outputs a secret even with `--json`. Do not send that result to application logs. Retrieval is a terminal command and is not exposed through MCP.
+
+## Resolve a missing secret
+
+- `item_not_found`: Check the object name and selected `--config` file. For example, wizard setup creates `keys.plus`, while the first-app quickstart creates `keys.backend`.
+- `apply_required`: The entry has no applied ID. Review and apply its plan first.
+- A missing saved credential: Check that you are using the computer, OS credential store, organization, and CLI user that created the resource. An imported manifest contains IDs, not the original secret values.
+- A stale or externally rotated key: Recover or rotate the credential through the supported management workflow and update your server configuration. Repeated retrieval does not create a replacement.
+
+Provider credentials are different. Their secret comes from the environment variable named by `secretFromEnv` and is not saved for retrieval. Use your original provider secret store for that value.
+
+For login failures, follow [Sign in and select an organization](/cli/authentication). For interrupted provisioning, follow [Resume an interrupted apply](/cli/manage-app#resume-an-interrupted-apply).

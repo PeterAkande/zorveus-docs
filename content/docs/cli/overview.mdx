@@ -1,51 +1,46 @@
 ---
 title: CLI and MCP
-description: Provision and manage Zorveus apps, API keys, spending limits, and BYOK credentials from your terminal or coding agent.
+description: Create and update Zorveus apps from your terminal, or let a coding agent prepare changes for review.
 ---
 
-Describe a Zorveus app in a JSON manifest (`zorveus.json`), preview changes with `zorveus plan`, and apply them with `zorveus apply`. Or run `zorveus setup` to walk through an interactive wizard. The CLI manages apps, API keys, routing keys, spending caps, OAuth settings, service keys, and BYOK provider credentials.
+Use the CLI to create the Zorveus app and keys your backend needs to make AI requests. Write the configuration in `zorveus.json`, preview it with `zorveus plan`, and create or update the resources with `zorveus apply`.
 
-The CLI also includes a local MCP server (`zorveus mcp serve`) that exposes the same workflow to coding agents using your saved CLI login.
+If your product gives customers separate AI allowances, `zorveus setup` guides you through an app and plan configuration. The CLI also provides an MCP server so a coding agent can prepare and review changes using your saved login.
 
----
+## Start with a working request
 
-## Start with your task
+[Install the CLI](/cli/installation), then choose the walkthrough for your task:
 
 <CardGroup cols={2}>
-  <Card title="Install and update" icon="terminal" href="/cli/installation">
-    Install a prebuilt binary on macOS, Linux, or Windows, and update with `zorveus update`.
+  <Card title="Create an app and make a request" icon="terminal" href="/cli/quickstart" cta="Follow the quickstart">
+    Create one backend key, retrieve it, and generate a welcome message. Your organization pays for requests. You can add customer allowances later.
   </Card>
-  <Card title="Create your first app" icon="rocket" href="/cli/quickstart">
-    Run `zorveus setup` or write `zorveus.json`, review a plan, apply it, and retrieve secrets.
-  </Card>
-  <Card title="Durable state and destroy" icon="layers" href="/cli/state-and-destroy">
-    Share provisioning state in S3 or R2 with locking, or tear down a deployment cleanly.
-  </Card>
-  <Card title="Connect a coding agent (MCP)" icon="terminal" href="/cli/mcp">
-    Launch the local stdio MCP server and use all twelve CLI-backed tools.
+  <Card title="Set up customer allowances" icon="rocket" href="/cli/setup" cta="Follow the setup wizard">
+    Give each customer a monthly AI limit. Follow the wizard's prompts, retrieve the matching plan key, and check a test customer's allowance.
   </Card>
 </CardGroup>
 
----
+Both walkthroughs use your organization's wallet for model requests. Creating a spending cap or customer allowance does not add wallet funds or collect customer payments.
 
-## How the files fit together
+## Work on an existing app
 
-| File | Purpose |
+- [Sign in and select an organization](/cli/authentication): Choose the organization for your project directory or select another API environment.
+- [Update or adopt an app](/cli/manage-app): Change settings while keeping IDs, import an existing app, or resume an interrupted apply.
+- [Retrieve saved keys](/cli/retrieve): Get the generated key for the resource your server needs.
+- [Development and production](/cli/environments): Keep apps separate and review configuration changes for production.
+- [Share provisioning state](/cli/state-and-destroy): Manage the same app across machines with S3-compatible state and locking.
+- [Connect a coding agent with MCP](/cli/mcp): Configure your client and review changes before the agent applies them.
+
+## Keep the project files together
+
+The CLI uses these files to manage your app:
+
+| File | What it contains |
 | :--- | :--- |
-| `zorveus.json` | Desired configuration for one app, plus `organizationId`, optional `_state`, and backend resource IDs written after apply. |
-| `zorveus.plan.json` | Saved diff to review before applying changes. |
-| `.zorveus/` | Local managed-resource state and apply recovery journals beside your manifest. |
+| `zorveus.json` | App settings and named resources. Apply adds their organization and resource IDs. |
+| `zorveus.plan.json` | Proposed changes saved for review and apply. |
+| `.zorveus/` | Local resource tracking and recovery records for interrupted operations. |
 
-Keep one manifest per app or environment (for example, `zorveus.dev.json` and `zorveus.prod.json`). Keep the resource IDs that `apply` writes back; you can edit display names without replacing resources. Resource object names such as `keys.backend` connect related settings and match resources across environments.
+Keep the IDs and tracking when updating an app. Use a separate manifest for each app or environment. Generated secrets live in your OS credential store and are retrieved separately for your server configuration.
 
-To share state across machines or CI runners, configure an S3-compatible `_state` backend; see [Durable state and destroy](/cli/state-and-destroy).
-
----
-
-## Management vs. runtime credentials
-
-Run `zorveus login` to authorize the CLI through browser consent. The CLI stores separate logins per API origin and organization in your OS credential store (Keychain on macOS, Secret Service on Linux, Credential Manager on Windows). Generated app secrets are also saved in your OS credential store and retrieved on demand with `zorveus retrieve`.
-
-The CLI provisions configuration and policies. Your application's model requests, customer attribution, payments, and credit grants continue to use the [Inference API](/inference/overview) and [Product users](/startups/product-users). A spending cap sets a limit; it does not fund a wallet or buy credits.
-
-See [Example manifests](/cli/examples), [Manifest reference](/cli/manifest), [Development and production](/cli/environments), and [Command reference](/cli/commands).
+For individual fields and commands, use the [manifest reference](/cli/manifest), [example manifests](/cli/examples), and [command reference](/cli/commands). Runtime requests, customer identity, and payment handling belong in your application; see [Manage customer AI usage](/getting-started/integrate-your-product).

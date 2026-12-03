@@ -1,15 +1,22 @@
 {
   "title": "CLI & MCP",
   "pages": [
+    "---Get started---",
     "overview",
     "installation",
-    "authentication",
     "quickstart",
-    "manifest",
+    "setup",
+    "---Build with Zorveus---",
+    "mcp",
     "examples",
+    "---Manage your setup---",
+    "authentication",
+    "manage-app",
+    "retrieve",
     "environments",
     "state-and-destroy",
-    "commands",
-    "mcp"
+    "---Learn and troubleshoot---",
+    "manifest",
+    "commands"
   ]
 }

@@ -14,11 +14,13 @@ zorveus login
 zorveus whoami
 ```
 
-Choose the organization that owns your app. For a local backend, use `zorveus login --local` instead.
+Run these commands from the project directory you will pass to `mcp serve --directory`. Choose the organization that owns your app and answer `y` to **Use this organization for this directory?**. For a local backend, use `zorveus login --local` instead.
 
-The MCP server shares the CLI's saved per-organization logins and refresh lock. Manifest tools pick the organization recorded in `organizationId`; `zorveus_apply` uses the saved plan's organization; account tools use your only saved organization or default. Pass `--org org_example` in the server arguments to select an organization explicitly (it must match any manifest or saved plan being used).
+The MCP server shares the CLI's saved per-organization logins and refresh lock. Manifest tools pick the organization recorded in `organizationId`; `zorveus_apply` uses the saved plan's organization; account tools use the login selected for the server's project directory. Pass `--org org_example` in the server arguments to select an organization explicitly (it must match any manifest or saved plan being used).
 
-The server never opens a login browser or prompts for input. If a remote tool returns `login_required` or `authorization_required`, run `zorveus login` in a terminal and retry. New or renewed logins are picked up automatically without restarting the MCP server.
+The server uses the directory passed to `--directory`, not a login selected in another terminal directory. Without a project organization, matching directory selection, or explicit `--org`, tools return `organization_required`, even if only one login is saved. Sign in from that project directory or pin `--org` in the server arguments.
+
+The server never opens a login browser or prompts for input. If a remote tool returns `login_required` or `authorization_required`, run `zorveus login` in the project directory and retry. New or renewed logins are picked up automatically without restarting the MCP server.
 
 Init, validation, clone, and promotion work offline without login. The server never returns management tokens or generated secrets to the agent.
 
@@ -56,7 +58,7 @@ Replace both paths. Use the installed executable, or `bin/zorveus` from a local 
 
 The server normally uses the saved login's API origin. Add `--local` to require the local API, `--api-url` for a custom origin, or `--org org_example` to pin one organization.
 
-Manifest tools also honor an S3-compatible `_state` backend. Initialize durable state with `zorveus state init` in a terminal first, and pass `--state-config /path/to/backend.json` in the server arguments if your backend config lives in a separate file. State inspection, backups, manual unlocking, `retrieve`, `destroy`, and `apply --resume` remain terminal-only commands; see [Durable state and destroy](/cli/state-and-destroy).
+Manifest tools also honor an S3-compatible `_state` backend. Initialize durable state with `zorveus state init` in a terminal first, and pass `--state-config /path/to/backend.json` in the server arguments if your backend config lives in a separate file. State inspection, backups, manual unlocking, `retrieve`, `destroy`, and `apply --resume` remain terminal-only commands. See [Retrieve saved keys](/cli/retrieve), [Resume an interrupted apply](/cli/manage-app#resume-an-interrupted-apply), and [Share provisioning state](/cli/state-and-destroy).
 
 For BYOK, make the manifest's `secretFromEnv` variables available to the MCP process when your client launches it. An export in an unrelated terminal may not reach an editor or desktop client. The CLI does not load `.env` files automatically. Pass environment-variable names in the manifest, never secret values in tool arguments.
 

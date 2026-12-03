@@ -1,72 +1,74 @@
 ---
 title: Sign in and select an organization
-description: Authorize the CLI through browser consent, manage multiple organization logins, and target local or custom backends.
+description: Authorize the CLI, choose an organization for the current directory, and target another organization or API environment.
 ---
 
-```sh
-zorveus login
-zorveus whoami
-zorveus apps list
-```
+Sign in from your project directory so the CLI knows which organization to use there. For example, your development directory can use one organization while a separate production directory uses another.
 
-`zorveus login` opens the Zorveus dashboard in your browser (`https://app.zorveus.com`, targeting `https://api.zorveus.com`), where you pick an organization and approve CLI access.
+Your CLI login authorizes configuration changes. Your server uses separately generated [inference and service keys](/cli/retrieve) for runtime requests.
 
-By default, login requests all CLI management permissions (apps, API keys, routing keys, spending caps, service keys, and BYOK provider credentials). To request fewer permissions, pass `--scope`:
+## Sign in from your project directory
 
-```sh
-zorveus login --scope "apps:read"
-```
+1. Change to the directory where you run the project's CLI commands.
+2. Start sign-in:
 
-Use `zorveus login --no-browser` to print the authorization URL instead of opening a browser automatically.
+   ```sh
+   zorveus login
+   ```
 
----
+3. In the browser, choose the intended organization and approve access.
+4. Back in the terminal, answer `y` to **Use this organization for this directory?**.
+5. Verify the selected account and organization:
+
+   ```sh
+   zorveus whoami
+   zorveus apps list
+   ```
+
+Answer `n` to the directory question if you want to save the login without changing this directory's selection. A selection applies to the current directory only. Child directories and other projects do not inherit it.
+
+The hosted defaults are `https://app.zorveus.com` for browser consent and `https://api.zorveus.com` for the API. Use `zorveus login --no-browser` to print the authorization URL and open it yourself.
+
+## Understand how commands select an organization
+
+Commands use the explicit `--org` or the organization recorded by the manifest or saved plan. An explicit `--org` must agree with that project organization; it cannot move existing resources into another organization.
+
+For the matching API origin and organization, the CLI then uses this directory's selected login. If there is no matching directory choice:
+
+- An explicit or project organization can select a saved login automatically when it identifies one uniquely.
+- An interactive command offers **Connect a new organization**, followed by saved logins. Choose the intended login's number to reuse it for this directory.
+- Non-interactive commands and MCP tools return `organization_required` if the target remains ambiguous or unselected. They do not fall back to a global default, another directory's choice, or the only saved login without an organization target.
+
+Older global defaults are ignored. Existing saved logins remain available in the interactive list. If the same organization has logins at several API origins, use `--api-url` to distinguish them.
+
+`setup`, `import`, and `apply` record `organizationId` in the manifest. Later project commands use that value to find a matching login. Older projects can also have their target recorded in `.zorveus/` state.
 
 ## Work with multiple organizations
 
-The CLI saves a **separate login per API origin and organization** in your OS credential store. Signing in to a second organization keeps your earlier login intact. Signing in to the same organization on the same API origin replaces only that session.
+The CLI saves a separate login for each API origin and organization. Signing in to another organization keeps the earlier login. Signing in again to the same organization at the same origin replaces only that session.
 
-After each sign-in, the CLI asks **Use this organization as your default?**. Answer `n` to keep your current default.
-
-To authorize multiple organizations and target one explicitly:
+To select an organization explicitly:
 
 ```sh
-zorveus login --org org_development
-zorveus login --org org_production
-zorveus apps list --org org_production
-zorveus whoami --org org_development
+zorveus login --org YOUR_ORGANIZATION_ID
+zorveus whoami --org YOUR_ORGANIZATION_ID
 ```
 
-Commands pick the organization in this order:
+Replace `YOUR_ORGANIZATION_ID` with the organization ID shown by `whoami` or your saved manifest. Choose that same organization in browser consent. For another project, use its directory and repeat sign-in or select a saved login there.
 
-1. Explicit `--org`, when passed.
-2. `organizationId` recorded in the manifest or saved plan (set automatically by `setup`, `import`, and `apply`).
-3. The only saved organization matching the API origin.
-4. Your saved default organization for that API origin.
+Organization IDs, cached names, API origins, and directory selections are indexed in `zorveus/logins.json` under your OS user config directory. The index contains no tokens. Tokens stay in the OS credential store.
 
-An explicit `--org` must match the manifest's `organizationId`. It cannot move existing resources to a different organization.
+## Renew an expired session
 
-Organization IDs, cached names, API origins, and your default choice are indexed in `zorveus/logins.json` inside your OS user config directory. That index contains no tokens; every session's tokens stay in separate OS credential-store entries.
+If an interactive command needs a login or cannot renew its session, it explains why and waits for Enter before opening browser consent. After you sign in to the same organization and user, the command continues. Setup keeps your answers and apply keeps its recorded progress.
 
-To sign out of the selected organization (leaving other saved organizations signed in):
+If you sign in as another user or organization, an operation already tied to the previous target stops. The new login stays saved. Other organizations' sessions stay available.
 
-```sh
-zorveus logout
-zorveus logout --org org_development
-```
-
----
-
-## Automatic sign-in and session renewal
-
-In an interactive terminal, if a command needs a login or your session expires without renewal, the CLI explains why and waits for Enter before opening browser consent. Once you approve, the command picks up where it left off (`setup` keeps your answers; `apply` keeps its journal progress).
-
-Non-interactive commands (`--non-interactive`), pipelines without a terminal, and MCP tools never open a browser. They return `login_required` or `authorization_required` instead; run `zorveus login` in a terminal and retry.
-
----
+Commands with `--non-interactive`, commands without terminal input, and MCP tools return a login or authorization error instead of opening a browser. Run `zorveus login` in the intended project directory, then retry. If the error is `organization_required`, set the directory selection or pass `--org` and, when needed, `--api-url`.
 
 ## Use a local or custom backend
 
-To connect to a local Zorveus server (management API on port `8000`, dashboard on port `3000`):
+For a local management API on port `8000` and dashboard on port `3000`:
 
 ```sh
 zorveus login --local
@@ -74,16 +76,28 @@ zorveus whoami
 zorveus apps list
 ```
 
-`--local` targets `http://localhost:8000` and `http://localhost:3000`. Subsequent commands reuse the saved login's API origin.
+Answer `y` to select the local login for this directory. Subsequent commands can reuse its API origin. For MCP, select the login in the same directory passed to `mcp serve --directory`.
 
-For other environments, pass `--api-url` and `login --dashboard-url`. Custom `http://` origins must use loopback addresses and require `--allow-insecure-loopback`.
+For other environments, pass `--api-url` and `login --dashboard-url`. Custom `http://` origins must be loopback addresses and require `--allow-insecure-loopback`.
 
----
+## Check permissions and credential storage
 
-## Credential storage and roles
+Login requests management permissions for apps, inference keys, routing keys, spending caps, service keys, and provider credentials by default. To authorize app reads only:
 
-Login and secret storage require an available, unlocked OS credential store (Keychain on macOS, Secret Service on Linux, or Credential Manager on Windows). Tokens and generated secrets never appear in manifests or command output.
+```sh
+zorveus login --scope "apps:read"
+```
 
-Browser consent grants OAuth scopes to the CLI, and your organization role still controls which actions you can run. See [Organizations and team access](/account-and-organizations/organizations#member-roles) for role permissions.
+A read-only login cannot apply app or key changes. Sign in again with the necessary scopes if a later command reports `authorization_required`. Your [organization role](/account-and-organizations/organizations#member-roles) also controls what you can do.
 
-Next, [create your first app](/cli/quickstart) or [connect a coding agent with MCP](/cli/mcp).
+The OS credential store must be available and unlocked: Keychain on macOS, Secret Service on Linux, or Credential Manager on Windows. Login tokens and generated secrets stay out of manifests, saved plans, and ordinary command output. The explicit `retrieve` command prints the selected saved secret.
+
+## Sign out of one organization
+
+```sh
+zorveus logout
+```
+
+This revokes and removes the selected organization's CLI session. Other saved organizations remain signed in. To select one explicitly, use `zorveus logout --org YOUR_ORGANIZATION_ID` with its actual ID.
+
+Continue with [Create an app and make a request](/cli/quickstart), [Set up customer allowances](/cli/setup), or [Connect a coding agent with MCP](/cli/mcp).
