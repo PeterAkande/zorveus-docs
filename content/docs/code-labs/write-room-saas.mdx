@@ -1,24 +1,29 @@
 ---
 title: Write Room SaaS starter
-description: Clone, provision, and inspect a complete React, TypeScript, and Express SaaS app powered by Zorveus.
+description: Run an AI writing app, make a rewrite, and check how customer allowances, usage, and credit purchases work.
 ---
 
-Write Room is a complete AI drafting SaaS starter built on `@zorveus/sdk`. You can clone it from [`zorveus/zorveus-starter-app-write-room-saas`](https://github.com/zorveus/zorveus-starter-app-write-room-saas), provision its Zorveus app and keys with one CLI command, and inspect a full production backend pattern locally.
+Run a writing app where your product pays for AI and each customer gets a separate allowance. In this lab, you rewrite a draft as Alex, check the recorded usage, and switch to Jordan to see that their balance is independent. Then you add credits through a demo checkout.
 
-If you want a shorter conceptual guide for an existing codebase, see [Manage customer AI usage](/getting-started/integrate-your-product).
+You use the complete React, TypeScript, and Express app in [the Write Room starter repository](https://github.com/zorveus/zorveus-starter-app-write-room-saas). The integration is already written. Follow the steps to run it, test its behavior, and find the code you can adapt for your product.
 
-## What this lab demonstrates
+For instructions to add allowances to an existing app, use [Manage customer AI usage](/getting-started/integrate-your-product).
 
-- **Three seeded accounts across two plans**: Alex Morgan and Jordan Lee on **Plus** ($10/month, 1,000 display credits) and Sam Rivera on **Plus Ultra** ($30/month, 3,000 display credits).
-- **Automated CLI provisioning**: A clean [`zorveus.json`](https://github.com/zorveus/zorveus-starter-app-write-room-saas) manifest declaring the app, `creditUnitsPerUsd: "100"`, enforced plan keys with `limit_output`, and a scoped customer service key.
-- **Allowance, inference, activity, and top-ups**: Complete Express routes backed by `Zorveus` and `ZorveusServiceClient`, plus a simulated checkout (`500` credits for `$5`, `1,000` for `$10`, `2,500` for `$25`) with retry-safe `externalReference` grants.
-- **Read-only preflight check**: `npm run preflight` checks key configuration, lists allowed models per plan, and performs a non-creating user lookup before starting the server.
+## Before you start
 
----
+Have these ready:
 
-## 1. Clone and install dependencies
+- Node.js `22.12` or later, npm, and Git. Run `node --version` to check your Node.js version.
+- The [Zorveus CLI](/cli/installation).
+- A Zorveus organization with access to the selected text model and a [funded wallet](/wallet-and-billing/wallets).
 
-Requires Node.js `22.12` or later and the [Zorveus CLI](/cli/installation).
+<Callout type="info" title="Who pays for this lab?">
+  Rewrites use your organization's real wallet balance. The customers' allowances control how much they can use, but do not fund that wallet. The demo checkout collects no money and grants real customer credits.
+</Callout>
+
+## 1. Clone the app
+
+Run these commands in your terminal:
 
 ```sh
 git clone https://github.com/zorveus/zorveus-starter-app-write-room-saas.git
@@ -26,452 +31,194 @@ cd zorveus-starter-app-write-room-saas
 npm ci
 ```
 
----
+Keep this terminal in the starter directory for the remaining commands. You should now have `zorveus.json`, `.env.example`, `server/`, and `src/` in that directory.
 
-## 2. Provision the app with the CLI
+## 2. Create the Zorveus app and plan keys
 
-Sign in, confirm your target organization, validate the bundled `zorveus.json`, inspect the plan, and apply it:
+Sign in to the organization that will pay for rewrites:
 
 ```sh
 zorveus login
 zorveus whoami
+```
+
+Check the organization shown by `whoami` before continuing. If it is wrong, run `zorveus login` again and select the intended organization.
+
+The starter already includes `zorveus.json`. Validate it and preview the resources it will create:
+
+```sh
 zorveus validate
 zorveus plan
+```
+
+Review the plan in your terminal. For a fresh setup, it should include a Write Room app, two inference keys, and a customer service key. The bundled settings give each customer the allowance for their plan:
+
+| Demo customer | Plan | Monthly allowance | Display credits |
+| :--- | :--- | :--- | :--- |
+| Alex Morgan | Plus | $10 | 1,000 |
+| Jordan Lee | Plus | $10 | 1,000 |
+| Sam Rivera | Plus Ultra | $30 | 3,000 |
+
+Alex and Jordan share a plan key, but each has their own allowance. The app displays 100 credits for each USD. These amounts are AI allowances, not payments collected from the demo customers.
+
+Both plan keys use `creditMode: "enforce"` and `overrunPolicy: "limit_output"`. <InfoTooltip label="Plan enforcement">Zorveus checks the customer's allowance before accepting a request. The limit_output policy can reduce the allowed output to fit the available allowance.</InfoTooltip> The service key has `product_users:read` and `product_users:write` for allowance reads, Activity, and credit grants.
+
+Apply the plan after reviewing it:
+
+```sh
 zorveus apply --plan zorveus.plan.json --yes
+zorveus status
 ```
 
-Here is the unapplied `zorveus.json` manifest shipped in the starter repository:
+The CLI writes resource IDs into `zorveus.json` and saves the generated keys in your OS credential store. `status` should report that your configuration is in sync. Keep the saved IDs when you update this app.
 
-```json
-{
-  "app": {
-    "allowedModels": [
-      "*"
-    ],
-    "creditUnitsPerUsd": "100",
-    "name": "Write room"
-  },
-  "keys": {
-    "plus": {
-      "cap": {
-        "amount": "10",
-        "currency": "USD",
-        "period": "monthly"
-      },
-      "creditMode": "enforce",
-      "name": "Plus",
-      "overrunPolicy": "limit_output"
-    },
-    "plus_ultra": {
-      "cap": {
-        "amount": "30",
-        "currency": "USD",
-        "period": "monthly"
-      },
-      "creditMode": "enforce",
-      "name": "Plus Ultra",
-      "overrunPolicy": "limit_output"
-    }
-  },
-  "serviceKeys": {
-    "customers": {
-      "name": "Write room customer reads",
-      "scopes": [
-        "product_users:read",
-        "product_users:write"
-      ]
-    }
-  },
-  "version": 1
-}
-```
+## 3. Put the credentials in the server environment
 
-`zorveus apply` writes the new resource IDs into `zorveus.json` and stores the generated secrets in your OS credential store (see [Review and apply changes](/cli/quickstart#review-and-apply-changes)). Ensure your Zorveus organization wallet has funds before running rewrites; customer plan credits do not fund the organization wallet.
-
----
-
-## 3. Configure environment and run locally
-
-Copy `.env.example` to `.env` and fill in the applied `ZORVEUS_APP_ID`, your service key, and the two distinct plan keys:
+Create your local environment file:
 
 ```sh
 cp .env.example .env
 ```
 
+Open `.env` in your editor. Fill its four required values using this mapping:
+
+| Variable in `.env` | Where to get the value |
+| :--- | :--- |
+| `ZORVEUS_APP_ID` | Copy `app.id` from the applied `zorveus.json`. |
+| `ZORVEUS_SERVICE_KEY` | Run `zorveus retrieve serviceKeys.customers`. |
+| `ZORVEUS_PLUS_INFERENCE_KEY` | Run `zorveus retrieve keys.plus`. |
+| `ZORVEUS_PLUS_ULTRA_INFERENCE_KEY` | Run `zorveus retrieve keys.plus_ultra`. |
+
+Each `retrieve` command prints the saved secret. Paste the secret into its matching variable. An inference key's ID in the manifest is not its secret value.
+
+Keep the two plan keys distinct. Leave these defaults from `.env.example` for the hosted API:
+
 ```bash
 ZORVEUS_API_BASE_URL=https://api.zorveus.com
 ZORVEUS_GATEWAY_URL=https://api.zorveus.com/v1
-ZORVEUS_APP_ID=""
-ZORVEUS_SERVICE_KEY=""
-ZORVEUS_PLUS_INFERENCE_KEY=""
-ZORVEUS_PLUS_ULTRA_INFERENCE_KEY=""
-ZORVEUS_MODEL_ID="gemini/gemini-3.5-flash-lite"
+ZORVEUS_MODEL_ID=gemini/gemini-3.5-flash-lite
 ```
 
-Run the read-only preflight check and start the local app:
+The selected model must be available to your organization. If you need a different text model, use [model discovery](/inference/model-discovery) to find its ID and update `ZORVEUS_MODEL_ID`.
+
+<Callout type="warning" title="Keep these keys on the server">
+  The starter reads `.env` when its server starts. It does not read the CLI credential store. Keep `.env` private and never prefix these credentials with `VITE_`, which exposes values to browser code. Restart the server after changing `.env`.
+</Callout>
+
+## 4. Check setup and start the app
+
+Run the setup check before starting the server:
 
 ```sh
 npm run preflight
+```
+
+Look for `PASS local configuration` and a `PASS` model listing for both `plus` and `plus_ultra`. An `INFO customer lookup` reporting a missing customer is expected on a fresh setup. The check deliberately avoids creating customers.
+
+Preflight does not generate text, grant credits, or prove that the organization has enough funds for a rewrite. Resolve any `FAIL` lines with [the troubleshooting checks below](#if-you-get-stuck), then start the app:
+
+```sh
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. Sign in as Alex Morgan, Jordan Lee, or Sam Rivera, rewrite a draft, inspect Activity, and test **Add credits** to watch allowances and ledger entries update.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). You should see the writing app's welcome page. Leave the terminal running.
 
----
+## 5. Make your first rewrite
 
-## 4. Walk through the backend integration
+1. Select **Open your writing desk** to continue as Alex Morgan.
+2. Check the displayed allowance. On a new customer record, Alex starts with 1,000 credits.
+3. Select **Try a sample**, or paste this draft:
 
-All runtime Zorveus SDK calls live in `server/zorveus.ts`, while Express session checks, route validation, and safe error translation live in `server/api.ts`.
+   ```text
+   We are writing to let you know that the new export feature is now available. You can use it to download your team's reports as a CSV file.
+   ```
 
-### Initialize plan inference clients and service client
+4. Select **Rewrite text**.
+5. Read the result, then open **Activity**. Select **Refresh usage** if the matching entry is still pending.
 
-Each subscription tier gets its own `Zorveus` inference client, while `ZorveusServiceClient` handles allowance reads, activity pagination, and credit grants.
+You should see a rewritten draft and a usage entry for **Rewrote text**. Activity shows the recorded amount and status. The charge depends on the model and request, so it is not a fixed number of credits per rewrite.
 
-<CodeGroup titles={["TypeScript (@zorveus/sdk)", "TypeScript (OpenAI SDK)", "Python (zorveus)"]}>
+If the displayed balance rounds away a small change, check the recorded usage in Activity. If the request times out, inspect Activity before submitting another rewrite. A missing response does not establish that the request was free.
 
-```typescript
-import { Zorveus, ZorveusServiceClient } from "@zorveus/sdk";
+## 6. Check that customers have separate allowances
 
-type Plan = "plus" | "plus_ultra";
+1. Note Alex's balance and Activity entry.
+2. Use **Demo account** in the sidebar to switch to Jordan Lee.
+3. Check Jordan's balance and Activity. On a fresh setup, Jordan has 1,000 credits and no usage from Alex's rewrite.
+4. Switch to Sam Rivera. A new Sam customer record starts with 3,000 credits under Plus Ultra.
+5. Switch back to Alex. His recorded usage is still there.
 
-const apiBaseURL = process.env.ZORVEUS_API_BASE_URL || "https://api.zorveus.com";
-const gatewayBaseURL = process.env.ZORVEUS_GATEWAY_URL || "https://api.zorveus.com/v1";
+Switching accounts clears the editor. It does not reset customer balances or history. If you have used this app before, expect the customers' existing balances instead of the starting amounts above.
 
-const planKeys: Record<Plan, string> = {
-  plus: process.env.ZORVEUS_PLUS_INFERENCE_KEY!,
-  plus_ultra: process.env.ZORVEUS_PLUS_ULTRA_INFERENCE_KEY!,
-};
+You have now checked that two customers can use the same plan key without sharing one allowance.
 
-const inferenceClients: Record<Plan, Zorveus> = {
-  plus: new Zorveus({
-    apiKey: planKeys.plus,
-    baseURL: apiBaseURL,
-    gatewayBaseURL,
-    maxRetries: 0,
-    timeout: 60_000,
-  }),
-  plus_ultra: new Zorveus({
-    apiKey: planKeys.plus_ultra,
-    baseURL: apiBaseURL,
-    gatewayBaseURL,
-    maxRetries: 0,
-    timeout: 60_000,
-  }),
-};
+## 7. Add credits through demo checkout
 
-const service = new ZorveusServiceClient({
-  apiKey: process.env.ZORVEUS_SERVICE_KEY!,
-  baseURL: apiBaseURL,
-  maxRetries: 1,
-  timeout: 15_000,
-});
-```
-
-```typescript
-// Drop-in option if your app already uses the official OpenAI SDK
-import OpenAI from "openai";
-import { ZorveusServiceClient } from "@zorveus/sdk";
-
-const gatewayBaseURL = process.env.ZORVEUS_GATEWAY_URL || "https://api.zorveus.com/v1";
-
-const openAiClients = {
-  plus: new OpenAI({
-    apiKey: process.env.ZORVEUS_PLUS_INFERENCE_KEY!,
-    baseURL: gatewayBaseURL,
-    maxRetries: 0,
-  }),
-  plus_ultra: new OpenAI({
-    apiKey: process.env.ZORVEUS_PLUS_ULTRA_INFERENCE_KEY!,
-    baseURL: gatewayBaseURL,
-    maxRetries: 0,
-  }),
-};
-
-const service = new ZorveusServiceClient({
-  apiKey: process.env.ZORVEUS_SERVICE_KEY!,
-});
-```
-
-```python
-import os
-from zorveus import Zorveus, ZorveusServiceClient
-
-plan_keys = {
-    "plus": os.environ["ZORVEUS_PLUS_INFERENCE_KEY"],
-    "plus_ultra": os.environ["ZORVEUS_PLUS_ULTRA_INFERENCE_KEY"],
-}
-
-inference_clients = {
-    plan: Zorveus(api_key=key) for plan, key in plan_keys.items()
-}
-
-service = ZorveusServiceClient(api_key=os.environ["ZORVEUS_SERVICE_KEY"])
-```
-
-</CodeGroup>
-
-<Callout type="tip" title="Keeping your existing OpenAI SDK">
-  You do not have to replace `openai` in an existing codebase. Keep your `OpenAI` clients pointed at `https://api.zorveus.com/v1` with each plan's Zorveus key, send `X-Zorveus-External-User-ID` per request, and pair them with `ZorveusServiceClient` for allowance and credit management.
+<Callout type="warning" title="This changes the customer's real allowance">
+  The checkout simulates payment. Selecting Pay collects no money, but the server grants real Zorveus customer credits. It does not add funds to your organization's wallet.
 </Callout>
 
-### Check customer allowance for the active plan
+1. With Alex selected, note his current balance.
+2. Select **Add credits** and choose the 500-credit pack for $5.
+3. Select **Continue**, then **Pay** in the demo checkout.
+4. Select **Back to writing** and check the refreshed balance and Activity.
 
-Passing `inferenceKey` to `getByExternalId` returns the customer's effective allowance under their plan policy, converted to display credits (`remaining_credit_units`). Setting `upsertIfMissing: true` creates missing demo customers on their first dashboard load, while `scripts/preflight.ts` uses `upsertIfMissing: false` so checks do not create records.
+With no other requests running, Alex's balance should increase by 500 credits. Activity should show the credit purchase. Jordan's allowance stays independent.
 
-```typescript
-export async function readAllowance(externalUserId: string, plan: Plan) {
-  const user = await service.productUsers.getByExternalId({
-    appId: process.env.ZORVEUS_APP_ID!,
-    externalUserId,
-    inferenceKey: planKeys[plan],
-    upsertIfMissing: true,
-  });
+To test a declined payment, open a new checkout, select **Continue**, then **Decline**. No credits should be added.
 
-  const a = user.allowance;
-  return {
-    remaining: a?.remaining_credit_units ?? null,
-    capAmount: a?.cap_amount ?? null,
-    currency: a?.currency ?? null,
-    period: a?.period ?? null,
-    periodEnd: a?.period_end ?? null,
-    creditMode: a?.credit_mode ?? null,
-    overrunPolicy: a?.overrun_policy ?? null,
-  };
-}
-```
+If confirmation fails, keep the checkout open and select **Retry same checkout**. The server reuses the order reference so retrying that grant does not add the same credits twice. Demo orders live in server memory and are lost when you restart it.
 
-### Run an attributed rewrite with activity metadata
+## 8. Find the code behind your rewrite
 
-Write Room attaches `externalUserId` and `usageMetadata` via `zorveusMetadata` on each request. Setting `maxRetries: 0` avoids silent duplicate charges when an upstream timeout leaves settlement uncertain.
+Open these files in the cloned starter. You do not need to paste additional code to complete the lab.
 
-<CodeGroup titles={["TypeScript (@zorveus/sdk)", "TypeScript (OpenAI SDK)", "Python (zorveus)"]}>
+1. In `server/api.ts`, follow the rewrite route. The server gets the customer identity and plan from its session before calling the billing integration.
+2. In `server/zorveus.ts`, find `inferenceClients`. The server selects the Plus or Plus Ultra inference key for that customer's plan.
+3. Find `zorveusMetadata` in the rewrite request:
 
 ```typescript
-export async function rewriteText(
-  externalUserId: string,
-  text: string,
-  activityId: string,
-  plan: Plan,
-) {
-  const completion = await inferenceClients[plan].chat.completions.create(
-    {
-      model: process.env.ZORVEUS_MODEL_ID || "gemini/gemini-3.5-flash-lite",
-      max_tokens: 700,
-      messages: [
-        {
-          role: "system",
-          content:
-            "Rewrite the supplied text for clarity and concision. Preserve its meaning, facts, and voice. Do not invent facts. Return only the rewritten text.",
-        },
-        { role: "user", content: text },
-      ],
-      zorveusMetadata: {
-        externalUserId,
-        usageMetadata: {
-          activity_id: activityId,
-          activity_label: "Rewrote text",
-        },
-      },
-    },
-    { maxRetries: 0 },
-  );
-
-  const choice = completion.choices[0];
-  if (!choice?.message.content) throw new Error("empty_completion");
-
-  return {
-    text: choice.message.content,
-    activityId,
-    completionId: completion.id,
-    finishReason: choice.finish_reason,
-  };
-}
+zorveusMetadata: {
+	externalUserId,
+	usageMetadata: {
+		activity_id: activityId,
+		activity_label: "Rewrote text",
+	},
+},
 ```
 
-```typescript
-export async function rewriteWithOpenAi(
-  externalUserId: string,
-  text: string,
-  activityId: string,
-  plan: Plan,
-) {
-  const completion = await openAiClients[plan].chat.completions.create(
-    {
-      model: process.env.ZORVEUS_MODEL_ID || "gemini/gemini-3.5-flash-lite",
-      max_tokens: 700,
-      messages: [
-        {
-          role: "system",
-          content:
-            "Rewrite the supplied text for clarity and concision. Preserve its meaning, facts, and voice. Do not invent facts. Return only the rewritten text.",
-        },
-        { role: "user", content: text },
-      ],
-      metadata: {
-        usage_metadata: {
-          activity_id: activityId,
-          activity_label: "Rewrote text",
-        },
-      },
-    } as OpenAI.ChatCompletionCreateParamsNonStreaming,
-    {
-      headers: { "X-Zorveus-External-User-ID": externalUserId },
-    },
-  );
+`externalUserId` identifies the customer whose allowance is used. `activity_id` lets the UI match the rewrite to its Activity entry.
 
-  return completion.choices[0]?.message.content ?? "";
-}
-```
+4. Find `service.productUsers.getByExternalId`. Its `inferenceKey` selects the plan used for the allowance read. `upsertIfMissing: true` creates a missing customer on their first allowance read.
+5. In `server/demo-checkout.ts`, follow the payment confirmation to `grantCredits` in `server/zorveus.ts`. The grant uses `externalReference: write-room:${orderId}` to identify the same order across retries.
 
-```python
-def rewrite_text(external_user_id: str, text: str, activity_id: str, plan: str):
-    completion = inference_clients[plan].chat.completions.create(
-        model=os.environ.get("ZORVEUS_MODEL_ID", "gemini/gemini-3.5-flash-lite"),
-        max_tokens=700,
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "Rewrite the supplied text for clarity and concision. "
-                    "Preserve its meaning, facts, and voice. Do not invent facts. "
-                    "Return only the rewritten text."
-                ),
-            },
-            {"role": "user", "content": text},
-        ],
-        user=external_user_id,
-        usage_metadata={
-            "activity_id": activity_id,
-            "activity_label": "Rewrote text",
-        },
-    )
-    return completion.choices[0].message.content
-```
+For the complete SDK calls, see [`server/zorveus.ts`](https://github.com/zorveus/zorveus-starter-app-write-room-saas/blob/main/server/zorveus.ts). To use the native OpenAI SDK in your own backend, see [Send AI requests with the customer's ID](/getting-started/integrate-your-product).
 
-</CodeGroup>
+## If you get stuck
 
-### Load paginated Activity history
+### Preflight reports missing or duplicate keys
 
-`listActivityByExternalId` returns both usage debits (with `charged_credit_units` and saved `usage_metadata.activity_id`) and credit purchases in one feed:
+Check that all four required values in `.env` are filled in. Retrieve `keys.plus` and `keys.plus_ultra` separately. Use their secrets, not their IDs. Restart the server after correcting environment values.
 
-```typescript
-export async function readActivity(externalUserId: string, cursor?: string) {
-  const page = await service.productUsers.listActivityByExternalId({
-    appId: process.env.ZORVEUS_APP_ID!,
-    externalUserId,
-    cursor,
-    limit: 10,
-    upsertIfMissing: false,
-  });
+### The selected model is unavailable
 
-  return {
-    items: page.items.map((item) => ({
-      id: item.id,
-      type: item.type,
-      label: item.label,
-      amount: item.amount,
-      currency: item.currency,
-      status: item.status,
-      createdAt: item.created_at,
-      model: item.type === "usage" ? item.model : null,
-      chargedUnits: item.type === "usage" ? (item.charged_credit_units ?? null) : null,
-      activityId:
-        item.type === "usage"
-          ? typeof item.usage_metadata?.activity_id === "string"
-            ? item.usage_metadata.activity_id
-            : null
-          : typeof item.metadata?.order_id === "string"
-            ? item.metadata.order_id
-            : null,
-    })),
-    nextCursor: page.next_cursor,
-    hasMore: page.has_more,
-  };
-}
-```
+Check the model ID against [model discovery](/inference/model-discovery). It must be available to your organization and allowed by the app and plan keys. If you change `allowedModels` in the manifest, run `zorveus plan` and apply the reviewed plan before retrying.
 
-### Grant credits with idempotent order references
+### Allowance reads or credit grants fail
 
-Write Room's `server/demo-checkout.ts` simulates checkout in memory locally, then calls `grantCreditByExternalId` with a stable `externalReference` (`write-room:${orderId}`) and `creditUnitsPerUsd: "100"`. In production, trigger this only after verifying a real payment webhook:
+Confirm that the service key belongs to the intended organization and can access `ZORVEUS_APP_ID`. It needs both `product_users:read` and `product_users:write`. If you edit its scopes in the manifest, plan and apply that change. Editing the file alone does not update remote permissions.
 
-```typescript
-export async function grantOrderCredits(
-  externalUserId: string,
-  amountUsd: string,
-  orderId: string,
-) {
-  await service.productUsers.grantCreditByExternalId(
-    {
-      appId: process.env.ZORVEUS_APP_ID!,
-      externalUserId,
-      externalReference: `write-room:${orderId}`,
-      amount: amountUsd,
-      currency: "USD",
-      creditUnitsPerUsd: "100",
-      source: "purchase",
-      reason: "Demo credit purchase",
-      metadata: { demo_payment: true, order_id: orderId },
-    },
-    { maxRetries: 0 },
-  );
-}
-```
+### Alex has credits but rewrites fail for lack of funds
 
-### Translate Zorveus errors safely for the UI
+Check your [organization wallet](/wallet-and-billing/wallets). A `zorveus_reservation_insufficient_balance` error concerns organization funding. Adding demo customer credits does not resolve it. For other failures, use the [error reference](/platform/errors).
 
-`server/api.ts` catches `ZorveusError`, keeps upstream headers and credentials off the wire, separates organization funding failures (`zorveus_reservation_insufficient_balance`) from customer cap exhaustion, and warns users to check Activity before retrying uncertain failures:
+## Adapt the starter for your product
 
-```typescript
-import { ZorveusError } from "@zorveus/sdk";
+Before using this app with real customers, replace demo sign-in with your authentication. Get the customer ID and plan from trusted backend state. Replace the simulated checkout with persisted orders and a verified webhook from your payment provider. Production mode disables demo sign-in and checkout.
 
-export function upstreamFailure(error: unknown) {
-  const status = error instanceof ZorveusError ? (error.status ?? 502) : 502;
-  const candidate = error instanceof ZorveusError ? error.code : undefined;
-  const code =
-    candidate && /^[a-z][a-z0-9_]{0,79}$/.test(candidate)
-      ? candidate
-      : "upstream_unavailable";
+Continue with the guide for your next task:
 
-  const exhausted =
-    code.includes("allowance_insufficient") ||
-    code.includes("credits_insufficient") ||
-    code.includes("cap_exceeded");
-
-  if (code === "zorveus_reservation_insufficient_balance") {
-    return {
-      status,
-      code,
-      message: "Your Zorveus organization needs wallet funding before running inference.",
-    };
-  }
-  if (exhausted) {
-    return {
-      status,
-      code,
-      message: "Your AI allowance cannot cover this request. Refresh your allowance or add credits.",
-    };
-  }
-  if (status === 401 || status === 403 || status === 404) {
-    return {
-      status,
-      code,
-      message: "Check server credentials, service-key scopes, and customer profile state.",
-    };
-  }
-  return {
-    status: status >= 400 && status <= 599 ? status : 502,
-    code,
-    message: "Zorveus could not confirm this request. Refresh Activity before retrying.",
-  };
-}
-```
-
----
-
-## Next steps
-
-- [Manage customer AI usage](/getting-started/integrate-your-product): Step-by-step architecture guide for adding Zorveus to an existing SaaS backend.
-- [Grant credits after a payment](/startups/credit-grants#grant-credits-after-a-payment): Connect your payment provider's webhooks to idempotent credit grants.
-- [CLI quickstart](/cli/quickstart): Manage manifests, plans, and production promotion across environments.
-- [Error handling](/platform/errors): Full error catalog for gateway and service-key routes.
-
+- [Manage customer AI usage](/getting-started/integrate-your-product): Connect your own customers and plans to Zorveus.
+- [Grant credits after a payment](/startups/credit-grants#grant-credits-after-a-payment): Issue credits after your payment provider confirms a payment.
+- [Configure customer allowances](/startups/configure-product-user-allowances): Change allowance periods and enforcement settings.
+- [CLI quickstart](/cli/quickstart): Review and apply later configuration changes.

@@ -1,39 +1,39 @@
 ---
 title: Code Labs
-description: Complete starter applications and runnable reference integrations built with Zorveus.
+description: Run a complete starter app with guided setup, a first AI request, and checks for the result.
 ---
 
-Code Labs are full repositories you can clone, provision with the CLI, and run locally before adapting the pattern to your own stack.
+Choose a starter app and follow its lab to run it locally. Each lab takes you through setup, a real AI request, and checks you can use to confirm the integration works. The starter already contains the code, so you can try the behavior before adapting it to your product.
 
-For focused quickstarts you can follow in an existing app, see [Integration options](/getting-started/overview).
-
-## Available labs
+## Choose who pays for AI requests
 
 <CardGroup cols={2}>
   <Card
-    title="Write Room SaaS"
+    title="Write Room SaaS starter"
     icon="server"
     href="/code-labs/write-room-saas"
-    cta="Open lab"
+    cta="Run the Write Room lab"
   >
-    React, TypeScript, and Express drafting SaaS with Plus and Plus Ultra plans, allowance reads, Activity feed, simulated credit packs, and CLI provisioning.
+    Your product pays for AI and gives each customer a separate allowance. Run a React and Express writing app, rewrite a draft, compare customer balances, and test a demo credit purchase. You need the Zorveus CLI and a funded organization wallet.
   </Card>
   <Card
-    title="PulseWrite AI studio"
+    title="PulseWrite AI studio starter"
     icon="sparkles"
     href="/code-labs/pulsewrite-ai"
-    cta="Open lab"
+    cta="Run the PulseWrite lab"
   >
-    Vite and React editorial studio powered by user-funded Zorveus AI wallets. Features drop-in @zorveus/react components, streaming essay drafting, cover image generation, and audio narration.
+    Users connect their Zorveus accounts and pay for their own requests. Run a Vite and React studio, connect your account, and generate an article with cover art and narration. You need a public OAuth app and a funded account to test with.
   </Card>
 </CardGroup>
 
-## Quickstarts and manifest templates
+Both labs make real model requests. Write Room charges your organization's wallet. PulseWrite charges the organization you approve when connecting your account. Each lab explains the required credentials and funding before you start.
 
-- [Make your first API request](/getting-started/startup-quickstart): Send your first model request in five minutes.
-- [Manage customer AI usage](/getting-started/integrate-your-product): Backend integration for plans, allowance checks, and payment webhooks.
-- [Let users fund their AI usage](/getting-started/oauth-app-quickstart): User-funded PKCE authorization flow.
-- [Provider credentials (BYOK)](/startups/provider-credentials): Optional upstream routing through your own OpenAI, Anthropic, or Gemini account.
-- [CLI example manifests](/cli/examples): Ready-to-apply `zorveus.json` templates for apps, subscription keys, routers, OAuth, and BYOK.
-- [REST API reference](/api-reference/overview): Full HTTP contracts and SDK examples for product users, usage, models, and OAuth.
+## Add Zorveus to an existing app
 
+Use a focused guide if you want to work directly in your own codebase:
+
+- [Make your first API request](/getting-started/startup-quickstart): Send a model request through the gateway.
+- [Manage customer AI usage](/getting-started/integrate-your-product): Add customer allowances and record usage from your backend.
+- [Let users fund their AI usage](/getting-started/oauth-app-quickstart): Get a user's token and use it for their requests.
+- [Use your own provider keys](/startups/provider-credentials): Route requests with credentials from your provider account.
+- [CLI example manifests](/cli/examples): Start with configuration for your app, plans, or routing.
